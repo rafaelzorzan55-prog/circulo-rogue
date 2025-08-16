@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Roguelite — Cross Platform (PC + Mobile)</title>
+<style>
+  :root{--bg:#0b0f13;--card:#0f1620;--accent:#39d0ff;--muted:#9fb3c8;--good:#7cf29a;--bad:#ff6b6b}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:radial-gradient(60vw 60vh at 50% 45%, #0f1318 0%, #07080a 70%);color:#e6f1ff;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial}
+  #app{display:grid;grid-template-rows:auto 1fr auto;min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.03)}
+  header h1{margin:0;font-size:16px;color:var(--accent)}
+  .controls{display:flex;gap:8px}
+  .btn{background:#0c1217;border:1px solid rgba(255,255,255,0.04);color:inherit;padding:8px 12px;border-radius:10px;cursor:pointer}
+
+  /* Game area */
+  #gameWrap{display:grid;place-items:center;position:relative;padding:12px}
+  #viewport{width:100%;max-width:1120px;aspect-ratio:16/9}
+  canvas{width:100%;height:100%;display:block;border-radius:14px;background:#091018;box-shadow:0 18px 60px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,0.02)}
+
+  /* HUD */
+  #hud{position:absolute;left:18px;right:18px;top:18px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+  .leftHud{display:flex;gap:10px;align-items:center}
+  .hp{width:300px;height:12px;background:#081015;border-radius:999px;border:1px solid rgba(255,255,255,0.03);overflow:hidden}
+  .hp .fill{height:100%;background:linear-gradient(90deg,#ff8b8b,#ff4c4c);width:100%}
+  .xp{width:160px;height:10px;background:#081015;border-radius:999px;border:1px solid rgba(255,255,255,0.03);overflow:hidden}
+  .xp .fill{height:100%;background:linear-gradient(90deg,#6dd3ff,#5ecbff);width:0%}
+  .rightHud{display:flex;gap:8px;align-items:center}
+  .tag{background:#0d141a;padding:6px 10px;border-radius:999px;font-size:13px;color:var(--muted)}
+
+  /* chips bottom */
+  #chips{position:absolute;left:18px;bottom:18px;display:flex;gap:8px;pointer-events:none;flex-wrap:wrap}
+  .chip{background:#0c141a;padding:6px 10px;border-radius:999px;font-size:13px;color:#cfe2ff}
+
+  /* Touch UI */
+  .touchLayer{position:absolute;inset:0;pointer-events:none}
+  .stick{position:fixed;bottom:18px;left:18px;width:140px;height:140px;border-radius:50%;background:rgba(10,14,18,0.5);border:1px solid rgba(255,255,255,0.03);display:none;pointer-events:auto}
+  .nub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:rgba(70,180,255,0.14);border:1px solid rgba(70,180,255,0.24)}
+  .btnFire{position:fixed;right:18px;bottom:28px;width:80px;height:80px;border-radius:50%;background:linear-gradient(90deg,#1a7fff,#13b8ff);border:none;display:none;pointer-events:auto}
+  .btnDash{position:fixed;right:112px;bottom:34px;width:60px;height:60px;border-radius:50%;background:#0f1720;border:1px solid rgba(255,255,255,0.04);display:none;pointer-events:auto}
+
+  @media (pointer:coarse), (max-width:900px){ .stick,.btnFire,.btnDash{display:block} }
+
+  /* Modals */
+  .modal{position:fixed;inset:0;background:rgba(6,8,10,0.6);display:none;align-items:center;justify-content:center;padding:16px}
+  .card{background:var(--card);border:1px solid rgba(255,255,255,0.03);border-radius:16px;max-width:900px;width:min(96vw,900px);}
+  .card header{padding:12px;border-bottom:1px solid rgba(255,255,255,0.02)}
+  .card main{padding:12px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .opt{background:#0e141b;border-radius:12px;padding:10px;cursor:pointer}
+
+  footer{padding:10px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Roguelite — Cross Platform</h1>
+    <div class="controls">
+      <button id="btnMenu" class="btn">Menu</button>
+      <button id="btnPause" class="btn">Pausar</button>
+    </div>
+  </header>
+
+  <div id="gameWrap">
+    <div id="viewport"><canvas id="cv" width="1280" height="720"></canvas></div>
+
+    <div id="hud">
+      <div class="leftHud">
+        <div class="hp"><div id="hpFill" class="fill" style="width:100%"></div></div>
+        <div class="xp" style="margin-left:8px"><div id="xpFill" class="fill" style="width:0%"></div></div>
+      </div>
+      <div class="rightHud">
+        <div class="tag" id="tagFloor">Andar 1</div>
+        <div class="tag" id="tagGold">0 ouro</div>
+      </div>
+    </div>
+
+    <div id="chips"></div>
+
+    <div class="touchLayer">
+      <div id="stickL" class="stick"><div class="nub"></div></div>
+      <button id="btnFire" class="btnFire">•</button>
+      <button id="btnDash" class="btnDash">⇢</button>
+    </div>
+  </div>
+
+  <footer>PC: WASD + Mouse • Mobile: joystick + botão de tiro</footer>
+</div>
+
+<!-- Upgrade modal -->
+<div id="upgrade" class="modal"><div class="card"><header><h3 style="margin:0">Escolha um upgrade</h3></header><main><div id="upgrid" class="grid3"></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button id="skipUp" class="btn">Pular (+20 ouro)</button></div></main></div></div>
+
+<!-- Menu modal -->
+<div id="menu" class="modal"><div class="card"><header><h3 style="margin:0">Menu</h3></header><main>
+  <div style="display:flex;justify-content:space-between;align-items:center"><div>Ouro: <strong id="metaBank">0</strong></div><div>Melhor andar: <strong id="metaBest">0</strong></div></div>
+  <hr />
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+    <button id="buyHP" class="btn">+ HP base (50)</button>
+    <button id="buyDMG" class="btn">+ Dano base (50)</button>
+    <button id="buySPD" class="btn">+ Velocidade base (50)</button>
+  </div>
+  <div style="display:flex;justify-content:flex-end;margin-top:12px"><button id="startRun" class="btn">Iniciar run</button></div>
+</main></div></div>
+
+<!-- Game over -->
+<div id="gameover" class="modal"><div class="card"><header><h3 style="margin:0">Game Over</h3></header><main><div id="overText"></div><div style="display:flex;justify-content:flex-end;margin-top:12px;gap:8px"><button id="goMenu" class="btn">Menu</button><button id="retry" class="btn">Tentar de novo</button></div></main></div></div>
+
+<script>
+/* Single-file roguelite: cross-platform input + upgrades + simple enemies */
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let DPR = Math.max(1, window.devicePixelRatio || 1);
+
+function resize(){
+  const vp = document.getElementById('viewport').getBoundingClientRect();
+  // keep internal resolution scaled by DPR
+  cv.style.width = Math.floor(vp.width) + 'px';
+  cv.style.height = Math.floor(vp.height) + 'px';
+  cv.width = Math.max(320, Math.floor(vp.width * DPR));
+  cv.height = Math.max(180, Math.floor(vp.height * DPR));
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize', ()=>{ resize(); });
+resize();
+
+// --- persistence (meta upgrades) ---
+const SAVE_KEY = 'roguelite_meta_v2';
+let meta = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') || { bank:0, hp:0, dmg:0, spd:0, best:0 };
+function saveMeta(){ localStorage.setItem(SAVE_KEY, JSON.stringify(meta)); }
+
+// --- unified input ---
+const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+const Input = { vx:0, vy:0, aimX:0, aimY:0, aimActive:false, fire:false, dash:false };
+
+// PC input (keyboard + mouse)
+const keys = {};
+window.addEventListener('keydown', e=>{ keys[e.key] = true; if(e.key==='Escape') togglePause(); });
+window.addEventListener('keyup', e=>{ keys[e.key] = false; });
+cv.addEventListener('mousemove', e=>{
+  const r = cv.getBoundingClientRect(); const scaleX = cv.width / r.width; const scaleY = cv.height / r.height;
+  Input.aimX = (e.clientX - r.left) * scaleX; Input.aimY = (e.clientY - r.top) * scaleY; Input.aimActive = true;
+});
+cv.addEventListener('mousedown', e=>{ if(e.button===0) Input.fire = true; });
+window.addEventListener('mouseup', e=>{ if(e.button===0) Input.fire = false; });
+
+// Mobile touch controls
+const stickL = document.getElementById('stickL');
+const nub = stickL.querySelector('.nub');
+const btnFire = document.getElementById('btnFire');
+const btnDash = document.getElementById('btnDash');
+let Ltouch = null, Rtouch = null;
+if(isTouch){
+  // position sticks adaptively
+  function placeSticks(){
+    const vw = window.innerWidth, vh = window.innerHeight;
+    stickL.style.left = Math.max(12, Math.min(40, vw * 0.02)) + 'px';
+    stickL.style.bottom = Math.max(12, Math.min(40, vh * 0.02)) + 'px';
+  }
+  placeSticks(); window.addEventListener('resize', placeSticks);
+
+  window.addEventListener('touchstart', e=>{
+    for(const t of e.changedTouches){
+      const onLeft = t.clientX < window.innerWidth/2;
+      if(onLeft && Ltouch===null) { Ltouch = t.identifier; }
+      else if(!onLeft && Rtouch===null) { Rtouch = t.identifier; Input.aimActive = true; }
+    }
+    // try fullscreen on first touch
+    if(document.fullscreenEnabled && !document.fullscreenElement){ document.documentElement.requestFullscreen().catch(()=>{}); }
+  }, {passive:false});
+
+  window.addEventListener('touchmove', e=>{
+    for(const t of e.changedTouches){
+      if(t.identifier===Ltouch){
+        const rect = stickL.getBoundingClientRect(); const cx = rect.left + rect.width/2; const cy = rect.top + rect.height/2;
+        const dx = t.clientX - cx; const dy = t.clientY - cy; const r = Math.hypot(dx,dy)||1; const max = 60;
+        const nx = Math.max(-1, Math.min(1, dx / max)); const ny = Math.max(-1, Math.min(1, dy / max));
+        Input.vx = nx; Input.vy = ny; nub.style.transform = `translate(${nx*28}px, ${ny*28}px)`;
+      }
+      if(t.identifier===Rtouch){
+        const r = cv.getBoundingClientRect(); Input.aimX = (t.clientX - r.left) * (cv.width / r.width); Input.aimY = (t.clientY - r.top) * (cv.height / r.height); Input.aimActive = true; Input.fire = true;
+      }
+    }
+    e.preventDefault();
+  }, {passive:false});
+
+  window.addEventListener('touchend', e=>{
+    for(const t of e.changedTouches){ if(t.identifier===Ltouch){ Ltouch=null; Input.vx=0; Input.vy=0; nub.style.transform='translate(-50%,-50%)' } if(t.identifier===Rtouch){ Rtouch=null; Input.fire=false; Input.aimActive=false } }
+  });
+
+  btnFire.addEventListener('touchstart', e=>{ Input.fire=true; e.preventDefault(); }, {passive:false});
+  btnFire.addEventListener('touchend', e=>{ Input.fire=false; e.preventDefault(); }, {passive:false});
+  btnDash.addEventListener('touchstart', e=>{ Input.dash=true; setTimeout(()=>Input.dash=false, 180); e.preventDefault(); }, {passive:false});
+}
+
+// Helper: get movement from keyboard if not touch or merged
+function getMoveFromKeys(){
+  let mx = 0, my = 0;
+  if(keys['ArrowLeft']||keys['a']||keys['A']) mx -= 1;
+  if(keys['ArrowRight']||keys['d']||keys['D']) mx += 1;
+  if(keys['ArrowUp']||keys['w']||keys['W']) my -= 1;
+  if(keys['ArrowDown']||keys['s']||keys['S']) my += 1;
+  const d = Math.hypot(mx,my) || 1; return { x: mx/d, y: my/d };
+}
+
+// --- Game state ---
+let G = {};
+function baseStats(){ return { hpBase: 5 + meta.hp, dmgBase: 1 + meta.dmg, spdBase: 2.2 + 0.2*meta.spd }; }
+
+function newRun(){
+  const base = baseStats();
+  G = {
+    player: { x: cv.width/2, y: cv.height/2, r: 12, hp: base.hpBase, hpMax: base.hpBase, dmg: base.dmgBase, spd: base.spdBase, fireRate: .32, cool:0 },
+    mobs: [], shots: [], fx: [], walls: [],
+    floor: 1, xp:0, xpNext:6, lvl:1, gold:0, cleared:false, paused:false, over:false, time:0
+  };
+  genRoom(); updateHUD();
+}
+
+function genRoom(){ G.mobs.length=0; G.walls.length=0; G.shots.length=0; G.cleared=false;
+  // a few walls
+  const nW = randInt(2,5);
+  for(let i=0;i<nW;i++){ const w = { x: rand(40, cv.width-200), y: rand(60, cv.height-150), w: randInt(80,200), h: randInt(30,120) }; G.walls.push(w); }
+  const nM = 3 + Math.min(12, Math.floor(G.floor*1.1));
+  for(let i=0;i<nM;i++) G.mobs.push(spawnMob());
+}
+function spawnMob(){ const e = { x: rand(0,cv.width), y: rand(0,cv.height), r: 10 + rand(0,6), hp: 3 + G.floor*0.6, spd: 0.8 + G.floor*0.05, kind: Math.random()<.2? 'shooter':'chaser', t:0 }; // random pos around
+  // ensure spawn not too close to player
+  if(dist(e, G.player || {x:cv.width/2,y:cv.height/2}) < 140){ e.x = rand(0,cv.width); e.y = rand(0,cv.height); }
+  return e;
+}
+
+// utils
+function rand(a,b){return Math.random()*(b-a)+a}
+function randInt(a,b){return Math.floor(rand(a,b))}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+
+// HUD
+const hpFill = document.getElementById('hpFill');
+const xpFill = document.getElementById('xpFill');
+const tagFloor = document.getElementById('tagFloor');
+const tagGold = document.getElementById('tagGold');
+const chips = document.getElementById('chips');
+function updateHUD(){ if(!G) return; hpFill.style.width = (100*G.player.hp/G.player.hpMax)+'%'; xpFill.style.width = (100*G.xp/Math.max(1,G.xpNext))+'%'; tagFloor.textContent = `Andar ${G.floor}`; tagGold.textContent = `${meta.bank + G.gold} ouro`; chips.innerHTML = [`❤ ${Math.round(G.player.hp)}/${G.player.hpMax}`, `⚔ ${G.player.dmg.toFixed(1)}`, `🏃 ${G.player.spd.toFixed(1)}`].map(t=>`<div class="chip">${t}</div>`).join(''); document.getElementById('metaBank').textContent = meta.bank; document.getElementById('metaBest').textContent = meta.best; }
+
+// FX and collisions
+function rectCircle(w,c){ const cx = clamp(c.x, w.x, w.x + w.w); const cy = clamp(c.y, w.y, w.y + w.h); const dx = c.x - cx; const dy = c.y - cy; return dx*dx + dy*dy <= c.r*c.r; }
+function confine(o){ o.x = clamp(o.x, 10, cv.width-10); o.y = clamp(o.y, 10, cv.height-10); }
+
+// shooting
+function shoot(x,y,a,dmg,spd,from){ G.shots.push({ x,y,a,spd,dmg,r:4,t:0,from }); }
+
+function update(dt){ if(!G || G.paused || G.over) return;
+  G.time += dt; const p = G.player;
+  // movement input
+  let mvx=0,mvy=0;
+  if(isTouch){ mvx = Input.vx; mvy = Input.vy; }
+  else { const k = getMoveFromKeys(); mvx = k.x; mvy = k.y; }
+  // normalize
+  const md = Math.hypot(mvx,mvy); const nx = md? mvx/md : 0; const ny = md? mvy/md : 0;
+  p.x += nx * p.spd * 60 * dt; p.y += ny * p.spd * 60 * dt; confine(p);
+
+  // aim
+  let aimX = p.x + 60; let aimY = p.y;
+  if(isTouch){ if(Input.aimActive){ aimX = Input.aimX; aimY = Input.aimY; } }
+  else { if(Input.aimActive){ aimX = Input.aimX; aimY = Input.aimY; } }
+
+  // firing
+  p.cool = (p.cool||0) - dt;
+  const wantFire = (isTouch? Input.fire : Input.fire) || keys[' '];
+  if(wantFire && p.cool <= 0){ const a = Math.atan2(aimY - p.y, aimX - p.x); shoot(p.x + Math.cos(a)*p.r, p.y + Math.sin(a)*p.r, a, p.dmg, p.fireRate*300, 'p'); p.cool = p.fireRate; }
+
+  // update shots
+  for(let i=G.shots.length-1;i>=0;i--){ const s = G.shots[i]; s.x += Math.cos(s.a) * s.spd * dt; s.y += Math.sin(s.a) * s.spd * dt; s.t += dt; if(s.t > 2.5) { G.shots.splice(i,1); continue; } let hitW=false; for(const w of G.walls) if(rectCircle(w, s)) { hitW=true; break; } if(hitW){ G.shots.splice(i,1); continue; } for(let j=G.mobs.length-1;j>=0;j--){ const m = G.mobs[j]; if(Math.hypot(s.x-m.x,s.y-m.y) < (s.r + m.r)){ m.hp -= s.dmg; G.shots.splice(i,1); if(m.hp <= 0) dieMob(j,m); break; } } }
+
+  // mobs
+  for(let i=G.mobs.length-1;i>=0;i--){ const m=G.mobs[i]; m.t += dt; const ang = Math.atan2(p.y - m.y, p.x - m.x); if(m.kind === 'chaser'){ m.x += Math.cos(ang) * m.spd * 60 * dt; m.y += Math.sin(ang) * m.spd * 60 * dt; }
+    else if(m.kind === 'shooter'){ const d = Math.hypot(p.x-m.x,p.y-m.y); if(d > 220){ m.x += Math.cos(ang) * m.spd * 60 * dt; m.y += Math.sin(ang) * m.spd * 60 * dt; } m.cool = (m.cool||rand(1.2,2.2)) - dt; if(m.cool <= 0){ const a = Math.atan2(p.y - m.y, p.x - m.x); shoot(m.x, m.y, a, 0.6 + G.floor*0.1, 220, 'e'); m.cool = rand(1.2,2.0); } }
+    confine(m); if(Math.hypot(m.x-p.x,m.y-p.y) < (m.r + p.r)){ // contact
+      p.hp -= 0.35; m.x -= Math.cos(ang) * 8; m.y -= Math.sin(ang) * 8; if(p.hp <= 0) gameOver(); updateHUD(); }
+  }
+
+  // room cleared
+  if(!G.cleared && G.mobs.length === 0){ G.cleared = true; setTimeout(()=> showUpgrade(), 350); }
+  updateHUD();
+}
+
+function dieMob(idx,m){ G.mobs.splice(idx,1); const gold = 2 + (Math.random()<.25?2:0); G.gold += gold; meta.bank += gold; saveMeta(); G.xp += 1; if(G.xp >= G.xpNext){ G.xp -= G.xpNext; G.xpNext = Math.round(G.xpNext * 1.35 + 2); G.lvl++; showUpgrade(); } }
+
+// render
+function render(){ ctx.clearRect(0,0,cv.width,DPR==0?cv.height:cv.height);
+  // background
+  ctx.fillStyle = '#071018'; ctx.fillRect(0,0,cv.width,cv.height);
+  // walls
+  ctx.fillStyle = '#0f1720'; for(const w of G.walls){ ctx.fillRect(w.x, w.y, w.w, w.h); }
+  // shots
+  for(const s of G.shots){ ctx.beginPath(); ctx.fillStyle = s.from==='p' ? '#9fe7ff' : '#ffb2b2'; ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill(); }
+  // mobs
+  for(const m of G.mobs){ ctx.beginPath(); ctx.fillStyle = m.kind==='chaser' ? '#ffd166' : '#f78da7'; ctx.arc(m.x, m.y, m.r, 0, Math.PI*2); ctx.fill(); ctx.fillStyle = '#1b2430'; ctx.fillRect(m.x - m.r, m.y - m.r - 8, m.r*2, 4); ctx.fillStyle = '#6ef7a4'; ctx.fillRect(m.x - m.r, m.y - m.r - 8, (m.r*2) * Math.max(0, m.hp / (3 + G.floor*0.6)), 4); }
+  // player
+  const p = G.player; ctx.save(); const a = Input.aimActive ? Math.atan2((Input.aimY||p.y) - p.y, (Input.aimX||p.x) - p.x) : 0; ctx.translate(p.x, p.y); ctx.rotate(a); ctx.fillStyle = '#9be7ff'; ctx.beginPath(); ctx.arc(0,0,p.r,0,Math.PI*2); ctx.fill(); ctx.fillStyle = '#d0f1ff'; ctx.fillRect(6, -3, 12, 6); ctx.restore();
+  // HUD overlays handled by DOM
+}
+
+// main loop
+let last = performance.now(); function loop(t){ const dt = Math.min(0.04, (t - last)/1000); last = t; update(dt); render(); requestAnimationFrame(loop); }
+
+// upgrades pool
+const POOL = [ {id:'hp', name:'Mais vida', desc:'+1 ❤', apply: s=>{ s.player.hpMax += 1; s.player.hp += 1; } }, {id:'dmg', name:'Mais dano', desc:'+0.5 dano', apply: s=>{ s.player.dmg += 0.5; } }, {id:'firerate', name:'Cadência', desc:'-12% tempo entre tiros', apply: s=>{ s.player.fireRate *= 0.88; } }, {id:'spd', name:'Velocidade', desc:'+10% velocidade', apply: s=>{ s.player.spd *= 1.10; } }, {id:'crit', name:'Crítico (experimental)', desc:'+5% chance (não implementado visualmente)', apply:s=>{} } ];
+
+function showUpgrade(){ const modal = document.getElementById('upgrade'); const grid = document.getElementById('upgrid'); grid.innerHTML=''; const used = {}; const opts = []; while(opts.length < 3){ const c = POOL[randInt(0, POOL.length)]; if(!used[c.id]){ opts.push(c); used[c.id] = 1; } }
+  for(const o of opts){ const el = document.createElement('div'); el.className = 'opt'; el.innerHTML = `<strong>${o.name}</strong><div style='color:${'var(--muted)'};font-size:13px;margin-top:6px'>${o.desc}</div>`; el.onclick = ()=>{ o.apply(G); updateHUD(); hideUpgrade(); if(G.cleared) nextFloor(); }; grid.appendChild(el); }
+  document.getElementById('skipUp').onclick = ()=>{ G.gold += 20; meta.bank += 20; saveMeta(); hideUpgrade(); if(G.cleared) nextFloor(); updateHUD(); };
+  modal.style.display = 'flex';
+}
+function hideUpgrade(){ document.getElementById('upgrade').style.display = 'none'; }
+function nextFloor(){ G.floor++; genRoom(); }
+
+// game over
+function gameOver(){ G.over = true; meta.best = Math.max(meta.best||0, G.floor); saveMeta(); document.getElementById('overText').textContent = `Você caiu no andar ${G.floor}. Ouro ganhado: ${G.gold}. Nível: ${G.lvl}`; document.getElementById('gameover').style.display = 'flex'; }
+
+// UI buttons
+document.getElementById('btnMenu').onclick = ()=>{ document.getElementById('menu').style.display = 'flex'; updateHUD(); };
+document.getElementById('startRun').onclick = ()=>{ document.getElementById('menu').style.display = 'none'; newRun(); last = performance.now(); requestAnimationFrame(loop); };
+document.getElementById('goMenu').onclick = ()=>{ document.getElementById('gameover').style.display = 'none'; document.getElementById('menu').style.display = 'flex'; };
+document.getElementById('retry').onclick = ()=>{ document.getElementById('gameover').style.display = 'none'; newRun(); };
+
+// shop purchases
+document.getElementById('buyHP').onclick = ()=>{ if(meta.bank >= 50){ meta.bank -= 50; meta.hp++; saveMeta(); updateHUD(); } else alert('Ouro insuficiente'); };
+document.getElementById('buyDMG').onclick = ()=>{ if(meta.bank >= 50){ meta.bank -= 50; meta.dmg++; saveMeta(); updateHUD(); } else alert('Ouro insuficiente'); };
+document.getElementById('buySPD').onclick = ()=>{ if(meta.bank >= 50){ meta.bank -= 50; meta.spd++; saveMeta(); updateHUD(); } else alert('Ouro insuficiente'); };
+
+// pause
+let paused = false; function togglePause(){ paused = !paused; G.paused = paused; document.getElementById('btnPause').textContent = paused ? 'Continuar' : 'Pausar'; document.getElementById('menu').style.display = paused ? 'flex' : 'none'; }
+document.getElementById('btnPause').onclick = ()=>{ togglePause(); };
+
+// helpers for randomness
+function rand(a,b){ return Math.random() * (b-a) + a; }
+function randInt(a,b){ return Math.floor(rand(a,b)); }
+
+// start: show menu
+updateHUD(); document.getElementById('menu').style.display = 'flex';
+
+// initial resize and start
+window.addEventListener('load', ()=>{ DPR = Math.max(1, window.devicePixelRatio||1); resize(); updateHUD(); });
+
+</script>
+</body>
+</html>
